@@ -4640,6 +4640,14 @@ button.achievement-item {
   font-weight: 900;
 }
 
+.playoff-player-form {
+  display: inline-block;
+  margin-left: 5px;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 400;
+}
+
 .playoff-player-score {
   min-width: 26px;
   padding-top: 1px;
@@ -8812,7 +8820,6 @@ button.achievement-item {
     }
 
     async function refreshLiveFromSheets() {
-      if (!isLiveWindow()) return;
 
       // Live data must be "sticky": a temporary network/VPN/API failure must
       // NOT erase the last good score and turn it back into an hourglass.
@@ -8865,13 +8872,7 @@ button.achievement-item {
     function startLivePolling() {
       if (livePollingTimer) return;
 
-      // Outside the weekend live window there is no 30-second polling at all.
-      // Fixtures may still be requested once during their Friday/Saturday build window.
-      if (!isLiveWindow()) {
-        if (isFixtureBuildWindow()) refreshFixturesIfNeeded();
-        return;
-      }
-
+      // API fixture status may become available before the scheduled kickoff, on any day.
       refreshFixturesIfNeeded(true).finally(() => refreshLiveFromSheets());
       livePollingTimer = setInterval(refreshLiveFromSheets, 30000);
     }
@@ -9286,6 +9287,7 @@ function scoreByMatchId(id) {
 
 function mapPredictionRow(row) {
   const player = get(row, ["player", "Player", "Игрок", "игрок", "B"], "Unknown");
+  const tour = toNum(get(row, ["tour", "Tour", "Тур"]));
 
  const pick = (n) => {
   const id = toNum(get(row, [`match${n}_id`, `match_${n}_id`, `id${n}`, `match${n}id`, ...(n === 4 ? ["O"] : [])]));
@@ -9300,13 +9302,14 @@ function mapPredictionRow(row) {
 
   return {
     name: player,
-    tour: toNum(get(row, ["tour", "Tour", "Тур"])),
+    tour,
+    slot: String(get(row, ["slot", "Slot"], "")).trim(),
     pts: toNum(get(row, ["total", "Total", "V", "points", "Points", "T"])),
     bonus: toNum(get(row, ["bonus", "Bonus", "U"])),
     odd: toNum(get(row, ["total_odd", "total odd", "W", "express_odd"])),
     extraPoints: toNum(get(row, ["extra_points", "extra points", "Y"])),
     move: get(row, ["move", "movement", "status"], "—"),
-    picks: [pick(1), pick(2), pick(3),pick(4)].filter(p => p.matchId || p.match)
+    picks: [pick(1), pick(2), pick(3), pick(4)].filter(p => (p.matchId || p.match) && (!isPlayoffTour(tour) || !p.isExtra))
   };
 }
     function mapOverallRow(row) {
@@ -9804,15 +9807,15 @@ function mapPredictionRow(row) {
     }
 
 
-    const PLAYOFF_TOUR_START = 100;
+    const PLAYOFF_TOUR_START = 15;
 
     function isPlayoffTour(tour) {
-      return toNum(tour, 0) >= PLAYOFF_TOUR_START;
+      return toNum(tour, 0) === PLAYOFF_TOUR_START;
     }
 
     function isRegularTour(tour) {
       const n = toNum(tour, 0);
-      return n > 0 && n < PLAYOFF_TOUR_START;
+      return Number.isInteger(n) && n > 0 && n < PLAYOFF_TOUR_START;
     }
 
     function regularPredictions() {
@@ -9826,15 +9829,11 @@ function mapPredictionRow(row) {
     function tourLabel(tour) {
       const n = toNum(tour, 0);
       if (!n) return "";
+      if (isPlayoffTour(n)) return "Плей-офф";
 
       const row = siteTours.find(r => toNum(get(r, ["tour", "Tour", "Тур", "A"]), 0) === n);
       const fromSheet = row ? String(get(row, ["label", "Label", "Название", "C"], "")).trim() : "";
       if (fromSheet) return fromSheet;
-
-      if (isPlayoffTour(n)) {
-        const round = n - PLAYOFF_TOUR_START + 1;
-        return `Плей-офф · Раунд ${round}`;
-      }
 
       return `Тур ${n}`;
     }
@@ -9847,7 +9846,7 @@ function mapPredictionRow(row) {
         const t = toNum(get(row, ["tour", "Tour", "Тур", "A"]), 0);
         if (t) set.add(t);
       });
-      return [...set].sort((a, b) => b - a);
+      return [...set].filter(t => isRegularTour(t) || isPlayoffTour(t)).sort((a, b) => b - a);
     }
 
     function getDefaultTour() {
@@ -9856,10 +9855,10 @@ function mapPredictionRow(row) {
         return status === "active";
       });
       const fromTours = activeTourRow ? toNum(get(activeTourRow, ["tour", "Tour", "Тур", "A"]), 0) : 0;
-      if (fromTours) return fromTours;
+      if (isRegularTour(fromTours) || isPlayoffTour(fromTours)) return fromTours;
 
       const fromConfig = toNum(siteConfig.current_tour || siteConfig.currentTour || siteConfig["current tour"], 0);
-      if (fromConfig) return fromConfig;
+      if (isRegularTour(fromConfig) || isPlayoffTour(fromConfig)) return fromConfig;
 
       const tours = getAvailableTours();
       return tours[0] || 0;
@@ -10320,7 +10319,7 @@ if (screenMatches) {
 
      // The active tour's rank_history rows may be stale snapshots. Compare
      // today's live overall standings with the latest PRIOR regular tour.
-     const currentTour = getDefaultTour();
+     const currentTour = Math.min(getDefaultTour(), PLAYOFF_TOUR_START - 1);
      const previousTours = [...new Set(rankHistory
        .map(row => toNum(row.tour, 0))
        .filter(tour => isRegularTour(tour) && (!currentTour || tour < currentTour))
@@ -10512,7 +10511,7 @@ if (screenMatches) {
       // pending players first; more wins and fewer losses higher.
       const alive = pending > 0;
       const maxPossibleWins = wins + pending;
-      const score = (alive ? 1000 : 0) + maxPossibleWins * 100 + wins * 20 - losses * 30 + player.pts;
+      const score = (alive ? 1000 : 0) + maxPossibleWins * 100 + wins * 20 - losses * 30 + (isRegularTour(player.tour) ? player.pts : 0);
 
       return { wins, losses, pending, alive, maxPossibleWins, score };
     }
@@ -10529,8 +10528,9 @@ if (screenMatches) {
         const sa = getPickStats(a);
         const sb = getPickStats(b);
         if (picksMode === "alive") return sb.score - sa.score;
-        if (picksMode === "finished") return Number(sa.alive) - Number(sb.alive) || b.pts - a.pts;
-        return b.pts - a.pts;
+        const pointsOrder = isPlayoffTour(a.tour) ? 0 : b.pts - a.pts;
+        if (picksMode === "finished") return Number(sa.alive) - Number(sb.alive) || pointsOrder;
+        return pointsOrder;
       });
     }
 
@@ -10553,7 +10553,7 @@ if (screenMatches) {
             </div>
 
             <div class="player-summary">
-              <span class="badge badge-accent">${escapeHtml(player.pts)} очков</span>
+              ${isPlayoffTour(player.tour) ? "" : `<span class="badge badge-accent">${escapeHtml(player.pts)} очков</span>`}
               <span class="badge badge-dark">x${escapeHtml(formatOdd3(player.odd))}</span>
               <button class="expand-mark" data-expand aria-label="Раскрыть прогноз">⌄</button>
             </div>
@@ -11307,7 +11307,7 @@ getPredictionsForStats(tourKey).forEach(prediction => {
 
       // In overall statistics, weekly achievements add noise rather than useful context.
       // Hide the entire block and show it again only for a specific tour.
-      if (selected === "overall" || selected === "playoff") {
+      if (selected === "overall" || selected === "playoff" || isPlayoffTour(selected)) {
         panel.classList.add("hidden");
         el.innerHTML = "";
         return;
@@ -11392,8 +11392,8 @@ getPredictionsForStats(tourKey).forEach(prediction => {
     }
 
     function getPredictionsForStats(tour) {
-      const mode = String(tour);
-      const rows = mode === "overall" ? predictions
+      const mode = isPlayoffTour(tour) ? "playoff" : String(tour);
+      const rows = mode === "overall" ? regularPredictions()
         : mode === "playoff" ? playoffPredictions()
         : predictions.filter(p => Number(p.tour) === Number(tour));
       return rows.map(p => ({
@@ -11406,12 +11406,13 @@ getPredictionsForStats(tourKey).forEach(prediction => {
 
     function calculateRealStats(tour) {
       const rows = getPredictionsForStats(tour);
-      const aggregateMode = String(tour) === "playoff" || String(tour) === "overall";
+      const playoffMode = String(tour) === "playoff" || isPlayoffTour(tour);
+      const aggregateMode = playoffMode || String(tour) === "overall";
       const players = aggregateMode
         ? new Set(rows.map(p => String(p.name || "").trim()).filter(Boolean)).size
         : rows.length;
       const triples = rows.length;
-      const points = String(tour) === "overall"
+      const points = playoffMode ? [] : String(tour) === "overall"
         ? (siteOverall.length ? mergedOverallStandings().map(row => row.total)
           : rows.map(p => toNum(p.pts, 0) + toNum(p.extraPoints, 0)))
         : rows.map(p => Number(p.pts) || 0);
@@ -11517,6 +11518,13 @@ getPredictionsForStats(tourKey).forEach(prediction => {
 
     function updateStats(tour) {
       const s = calculateRealStats(tour);
+      const playoffMode = String(tour) === "playoff" || isPlayoffTour(tour);
+      ["statAvgPts", "statMaxPts", "statAvgPts2"].forEach(id => {
+        const el = document.getElementById(id)?.closest(".stat-card, .metric-row");
+        if (el) el.style.display = playoffMode ? "none" : "";
+      });
+      const pointsTitle = document.getElementById("statTop3Pts")?.closest(".stats-panel")?.querySelector(".stats-panel-title");
+      if (pointsTitle) pointsTitle.textContent = playoffMode ? "⚔️ Прогнозы плей-офф" : "🏆 Очки";
 
       animateStatText("statPlayers", s.players);
       animateStatText("statAvgPts", s.avgPts);
@@ -11524,8 +11532,8 @@ getPredictionsForStats(tourKey).forEach(prediction => {
       animateStatText("statMaxPts", s.maxPts);
 
       const top3Label = document.getElementById("statTop3Label");
-      if (String(tour) === "playoff") {
-        if (top3Label) top3Label.textContent = "🧩 Тройников сыграно";
+      if (playoffMode) {
+        if (top3Label) top3Label.textContent = "🧩 Троек прогнозов";
         animateStatText("statTop3Pts", s.triples ?? "0");
       } else {
         if (top3Label) top3Label.textContent = "🥉 Порог топ-3";
@@ -11836,20 +11844,18 @@ getPredictionsForStats(tourKey).forEach(prediction => {
       const regularHistory = history.filter(p => isRegularTour(p.tour));
       const playoffHistory = history.filter(p => isPlayoffTour(p.tour));
 
-      // During playoffs a player may have a different latest round than another player.
-      // Prefer the selected technical round; otherwise show this player's latest playoff round.
-      let currentPrediction = predictionForPlayerTour(playerName, currentTour);
-      if (isPlayoffTour(currentTour) && !currentPrediction && playoffHistory.length) {
-        currentPrediction = playoffHistory[playoffHistory.length - 1];
-      }
+      // Every playoff row is an independent triple.
+      const currentPredictions = isPlayoffTour(currentTour) ? playoffHistory
+        : history.filter(p => Number(p.tour) === Number(currentTour)).slice(0, 1);
+      const currentPrediction = currentPredictions[currentPredictions.length - 1];
 
       const displayPrediction = currentPrediction || history[history.length - 1];
       if (!displayPrediction) return;
 
-      const settledPicks = history.flatMap(p => p.picks)
+      const settledPicks = regularHistory.flatMap(p => p.picks)
         .map(pick => ({ ...pick, result: resolvedPickResult(pick) }))
         .filter(pick => pick.result === "win" || pick.result === "lose");
-      currentCountryRows = playerCountryStats(history);
+      currentCountryRows = playerCountryStats(regularHistory);
       bindCountrySorting();
       renderCountryStats(false);
       const wins = settledPicks.filter(p => p.result === "win").length;
@@ -11926,7 +11932,7 @@ getPredictionsForStats(tourKey).forEach(prediction => {
       const countryEl = document.getElementById("profileCountry");
       if (countryEl) countryEl.innerHTML = `<div class="prefer-flags">${playerPreferredCountriesHtml(playerName)}</div>`;
 
-      const formTours = history.slice()
+      const formTours = regularHistory.slice()
         .sort((a, b) => Number(b.tour) - Number(a.tour))
         .map(tour => (tour.picks || [])
           .map(pick => ({ ...pick, result: resolvedPickResult(pick) }))
@@ -11960,13 +11966,15 @@ getPredictionsForStats(tourKey).forEach(prediction => {
             <div class="profile-no-prediction">
               <span class="profile-no-prediction-dot" aria-hidden="true"></span>
               <div>
-                <strong>${isPlayoffTour(currentTour) ? "Нет прогноза на текущий раунд плей-офф" : "Нет прогноза на текущий тур"}</strong>
+                <strong>${isPlayoffTour(currentTour) ? "Нет прогнозов плей-офф" : "Нет прогноза на текущий тур"}</strong>
                 ${currentTour ? `<small>${escapeHtml(tourLabel(currentTour))}</small>` : ""}
               </div>
             </div>
           `;
         } else {
-          picksEl.innerHTML = currentPrediction.picks.map((pick, index) => {
+          picksEl.innerHTML = currentPredictions.map((prediction, tripleIndex) => {
+            const heading = isPlayoffTour(prediction.tour) ? `<div class="dashboard-title-v2">⚔️ ${escapeHtml(prediction.slot || `Противостояние ${tripleIndex + 1}`)}</div>` : "";
+            return heading + prediction.picks.filter(pick => !isPlayoffTour(prediction.tour) || !pick.isExtra).map((pick, index) => {
             const match = matchById.get(pick.matchId);
             const resolvedResult = resolvedPickResult(pick);
             const resultClass = resolvedResult === "win" ? "win" : resolvedResult === "lose" ? "lose" : resolvedResult === "cancelled" ? "cancelled" : "pending";
@@ -11985,6 +11993,7 @@ getPredictionsForStats(tourKey).forEach(prediction => {
                 </div>
               </div>
             `;
+          }).join("");
           }).join("");
         }
       }
@@ -12047,7 +12056,7 @@ getPredictionsForStats(tourKey).forEach(prediction => {
 
       const pastEl = document.getElementById("profilePastTours");
       if (pastEl) {
-        const past = history.slice().sort((a, b) => Number(b.tour) - Number(a.tour));
+        const past = regularHistory.slice().sort((a, b) => Number(b.tour) - Number(a.tour));
         pastEl.innerHTML = past.length ? past.map(p => {
           const form = p.picks.map(pick => {
             const result = resolvedPickResult(pick);
@@ -12383,7 +12392,7 @@ function achievementDescription(row) {
 
     function playerPreferredCountriesHtml(name) {
       const counts = new Map();
-      predictionsForPlayer(name).forEach(p => {
+      predictionsForPlayer(name).filter(p => isRegularTour(p.tour)).forEach(p => {
         p.picks.forEach(pick => {
           const match = matchById.get(pick.matchId);
           const country = match?.country || "";
@@ -12432,7 +12441,9 @@ function achievementDescription(row) {
         player2: String(get(row, ["player2", "Player2", "C"], "")).trim(),
         score1: String(get(row, ["score1", "Score1", "D"], "")).trim(),
         score2: String(get(row, ["score2", "Score2", "E"], "")).trim(),
-        winner: String(get(row, ["winner", "Winner", "F"], "")).trim()
+        winner: String(get(row, ["winner", "Winner", "F"], "")).trim(),
+        form1: String(get(row, ["form1", "Form1", "H"], "")).trim(),
+        form2: String(get(row, ["form2", "Form2", "I"], "")).trim()
       };
     }
 
@@ -12449,13 +12460,14 @@ function achievementDescription(row) {
       return { name: text, source: true, score: "", winner: false, loser: false };
     }
 
-    function playoffRealPlayer(name, score, winnerName) {
+    function playoffRealPlayer(name, score, winnerName, form = "") {
       const clean = String(name || "").trim();
       const winner = clean && String(winnerName || "").trim() === clean;
       const hasWinner = String(winnerName || "").trim() !== "";
       return {
         name: clean || "—",
         score: String(score || "").trim(),
+        form: String(form || "").trim(),
         winner,
         loser: hasWinner && clean && !winner,
         source: false
@@ -12468,7 +12480,7 @@ function achievementDescription(row) {
 
       const playerHtml = (p, cls) => `
         <div class="playoff-player${cls}">
-          <div class="playoff-player-name ${p.source ? "playoff-source" : ""}">${playerNameHtml(p.name || "—")}</div>
+          <div class="playoff-player-name ${p.source ? "playoff-source" : ""}">${playerNameHtml(p.name || "—")}${p.form ? `<span class="playoff-player-form">${escapeHtml(p.form)}</span>` : ""}</div>
           <div class="playoff-player-score">${p.score ? escapeHtml(p.score) : ""}</div>
         </div>`;
 
@@ -12500,8 +12512,8 @@ function achievementDescription(row) {
         ? playoffMatchHtml(slot, playoffSource(fallback1), playoffSource(fallback2))
         : playoffMatchHtml(
             slot,
-            playoffRealPlayer(row.player1 || fallback1, row.score1, row.winner),
-            playoffRealPlayer(row.player2 || fallback2, row.score2, row.winner)
+            playoffRealPlayer(row.player1 || fallback1, row.score1, row.winner, row.form1),
+            playoffRealPlayer(row.player2 || fallback2, row.score2, row.winner, row.form2)
           );
       return match + playoffPrizeNote(slot);
     }
@@ -12633,7 +12645,7 @@ function renderTableByMode() {
       const tableBox = document.getElementById("tourTable")?.closest(".table-box");
       const playoffShell = document.getElementById("playoffBracketShell");
 
-      if (mode === "playoff") {
+      if (mode === "playoff" || isPlayoffTour(mode)) {
         if (tableBox) tableBox.style.display = "none";
         if (playoffShell) playoffShell.classList.add("active");
         renderPlayoffBracket();
