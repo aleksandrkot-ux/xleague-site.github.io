@@ -12915,6 +12915,19 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
 
     function tourStageState(now = new Date()) {
       const p = moscowParts(now);
+      // First playoff entry window: opens on November 30 at 15:00 Moscow.
+      const entryStart = moscowWallToUtcMs(2026, 11, 30, 15);
+      const firstRoundStart = moscowWallToUtcMs(2026, 12, 2);
+      const firstRoundEnd = moscowWallToUtcMs(2026, 12, 3);
+      if (now.getTime() >= moscowWallToUtcMs(2026, 11, 30) && now.getTime() < firstRoundEnd) {
+        const phase = now.getTime() < entryStart ? "before"
+          : now.getTime() < firstRoundStart ? "entry" : "tour";
+        return {
+          phase, p, tour: PLAYOFF_TOUR_START,
+          caption: "ПЛЕЙ-ОФФ · 1/8 ФИНАЛА",
+          targetMs: phase === "before" ? entryStart : phase === "entry" ? firstRoundStart : null
+        };
+      }
       const mins = p.hour * 60 + p.minute;
       let phase = "before";
       if (p.weekday === 5 && mins >= 12*60) phase = "entry";
@@ -12965,7 +12978,7 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
     function renderTourStageBoard() {
       const now = new Date();
       const st = tourStageState(now);
-      const tour = stageTourNumber(st.phase);
+      const tour = st.tour || stageTourNumber(st.phase);
       const title = document.getElementById("tourStageTitle");
       const caption = document.getElementById("tourStageCaption");
       const main = document.getElementById("tourStageMain");
@@ -12981,7 +12994,7 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
           ? { cap:`ТУР №${tour || "—"}`, title:"ПРИЕМ ЗАЯВОК" }
           : { cap:`ТЕКУЩИЙ ТУР №${tour || "—"}`, title:"ИДЕТ ТУР" };
 
-      caption.textContent = labels.cap;
+      caption.textContent = st.caption || labels.cap;
       title.textContent = labels.title;
       title.classList.toggle("is-entry", st.phase === "entry");
       if (dot) {
