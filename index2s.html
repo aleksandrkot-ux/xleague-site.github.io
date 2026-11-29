@@ -4619,7 +4619,7 @@ button.achievement-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
-  align-items: start;
+  align-items: center;
   padding: 8px 8px;
 }
 
@@ -4638,6 +4638,11 @@ button.achievement-item {
   font-size: 11px;
   line-height: 1.18;
   font-weight: 900;
+}
+
+.playoff-player-name .table-player-link {
+  color: inherit;
+  font: inherit;
 }
 
 .playoff-player-form {
@@ -12429,6 +12434,8 @@ function achievementDescription(row) {
 
     function bindTablePlayerLinks() {
       document.querySelectorAll("[data-table-player]").forEach(btn => {
+        if (btn.dataset.playerLinkBound === "1") return;
+        btn.dataset.playerLinkBound = "1";
         btn.addEventListener("click", () => openPlayerCard(btn.dataset.tablePlayer));
       });
     }
@@ -12464,8 +12471,11 @@ function achievementDescription(row) {
       const clean = String(name || "").trim();
       const winner = clean && String(winnerName || "").trim() === clean;
       const hasWinner = String(winnerName || "").trim() !== "";
+      const nickname = clean.replace(/\s*\(\d+\)\s*$/, "").trim();
+      const profileName = canonicalPlayerName(nickname);
       return {
         name: clean || "—",
+        profileName: allPlayerNames().includes(profileName) ? profileName : "",
         score: String(score || "").trim(),
         form: String(form || "").trim(),
         winner,
@@ -12480,7 +12490,9 @@ function achievementDescription(row) {
 
       const playerHtml = (p, cls) => `
         <div class="playoff-player${cls}">
-          <div class="playoff-player-name ${p.source ? "playoff-source" : ""}">${playerNameHtml(p.name || "—")}${p.form ? `<span class="playoff-player-form">${escapeHtml(p.form)}</span>` : ""}</div>
+          <div class="playoff-player-name ${p.source ? "playoff-source" : ""}">${p.profileName
+            ? `<button type="button" class="table-player-link" data-table-player="${escapeHtml(p.profileName)}">${escapeHtml(p.name)}${playerAwardHtml(p.profileName)}</button>`
+            : escapeHtml(p.name || "—")}${p.form ? `<span class="playoff-player-form">${escapeHtml(p.form)}</span>` : ""}</div>
           <div class="playoff-player-score">${p.score ? escapeHtml(p.score) : ""}</div>
         </div>`;
 
@@ -12637,6 +12649,7 @@ function achievementDescription(row) {
           Сейчас из Google Sheets читается лист <b>play_off</b>. Заполненные строки с соответствующим slot заменяют подписи-заглушки; остальные позиции показывают маршрут участника по сетке.
         </div>
       `;
+      bindTablePlayerLinks();
     }
 
 function renderTableByMode() {
