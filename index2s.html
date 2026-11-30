@@ -11937,7 +11937,7 @@ getPredictionsForStats(tourKey).forEach(prediction => {
         const mainName = (atIndex > 0 ? playerName.slice(0, atIndex) : playerName).trim();
         const handle = atIndex > 0 ? playerName.slice(atIndex).trim() : "";
         nameEl.innerHTML = `
-          <span class="profile-name-main">${playerNameHtml(mainName)}</span>
+          <span class="profile-name-main">${escapeHtml(mainName)}${playerAwardHtml(playerName)}</span>
           ${handle ? `<span class="profile-name-handle">${escapeHtml(handle)}</span>` : ""}
         `;
       }
