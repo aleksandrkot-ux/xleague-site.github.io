@@ -12519,7 +12519,7 @@ function achievementDescription(row) {
       const rowClass2 = `${p2.winner ? " is-winner" : ""}${p2.loser ? " is-loser" : ""}`;
 
       const playerHtml = (p, cls) => {
-        const circles = (String(p.form || "").match(/[⚪🟢🔴⚫✅❌]/gu) || []).map(symbol => {
+        const circles = (String(p.form || "").match(/[◯○⚪🟢🔴⚫✅❌]/gu) || []).map(symbol => {
           const result = /[🟢✅]/u.test(symbol) ? "win" : /[🔴❌]/u.test(symbol) ? "lose" : symbol === "⚫" ? "cancelled" : "pending";
           const label = {win: "Угадан", lose: "Не угадан", cancelled: "Отмена / возврат", pending: "Не сыгран"}[result];
           return `<i data-result="${result}" role="img" aria-label="${label}" title="${label}"></i>`;
