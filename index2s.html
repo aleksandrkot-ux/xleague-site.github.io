@@ -10107,22 +10107,24 @@ function mapPredictionRow(row) {
       if (tableSelect) {
         const previous = tableSelect.value;
         const alreadyInitialized = tableSelect.dataset.tourInitialized === "1";
+        const hadPlayoff = [...tableSelect.options].some(o => o.value === "playoff");
 
         tableSelect.innerHTML =
-          regularOptions +
+          playoffOption +
           `<option value="overall">🏆 Общая таблица</option>` +
-          playoffOption;
+          regularOptions;
 
-        // On the first real data load always open the actual current stage.
+        // Open playoffs by default; keep a participant's explicit selection after that.
         // After that, preserve a user's manual selection while the page is open.
         if (
           alreadyInitialized &&
+          (!hasPlayoff || hadPlayoff) &&
           previous &&
           [...tableSelect.options].some(o => o.value === previous)
         ) {
           tableSelect.value = previous;
         } else {
-          tableSelect.value = isPlayoffTour(current) && hasPlayoff
+          tableSelect.value = hasPlayoff
             ? "playoff"
             : String(current);
         }
@@ -13182,24 +13184,15 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
     return ["1", "true", "yes", "да", "published"].includes(v);
   }
 
-  // Homepage news are shown Monday–Thursday only.
-  // Friday–Sunday the welcome card stays, but the news block is hidden
-  // so the current tour matches move up on the main screen.
+  // Keep the homepage focused on matches during playoffs.
   function showHomepageNewsToday() {
-    const weekday = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Europe/Moscow",
-      weekday: "short"
-    }).format(new Date());
-
-    return ["Mon", "Tue", "Wed", "Thu"].includes(weekday);
+    return false;
   }
 
   function applyHomepageNewsVisibility() {
     const visible = showHomepageNewsToday();
 
-    // Mon–Thu: welcome banner + news.
-    // Fri–Sun: hide the whole homepage promo/news shell
-    // so the current tour starts immediately below the tabs.
+    // Hide welcome and news so matches start immediately below the tabs.
     if (shell) shell.style.display = visible ? "" : "none";
   }
 
