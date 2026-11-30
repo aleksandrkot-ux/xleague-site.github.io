@@ -4646,11 +4646,39 @@ button.achievement-item {
 }
 
 .playoff-player-form {
-  display: inline-block;
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
   margin-left: 5px;
   white-space: nowrap;
   font-size: 10px;
   font-weight: 400;
+}
+
+.playoff-player-form i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid #71717a;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.playoff-player-form i[data-result="win"] {
+  background: #22c55e;
+  border-color: #22c55e;
+}
+
+.playoff-player-form i[data-result="lose"] {
+  background: #ef4444;
+  border-color: #ef4444;
+}
+
+.playoff-player-form i[data-result="cancelled"] {
+  background: #52525b;
+}
+
+.playoff-player-score.is-pending {
+  color: #71717a;
 }
 
 .playoff-player-score {
@@ -12478,7 +12506,7 @@ function achievementDescription(row) {
       return {
         name: clean || "—",
         profileName: allPlayerNames().includes(profileName) ? profileName : "",
-        score: String(score || "").trim(),
+        score: String(score ?? "").trim(),
         form: String(form || "").trim(),
         winner,
         loser: hasWinner && clean && !winner,
@@ -12490,13 +12518,20 @@ function achievementDescription(row) {
       const rowClass1 = `${p1.winner ? " is-winner" : ""}${p1.loser ? " is-loser" : ""}`;
       const rowClass2 = `${p2.winner ? " is-winner" : ""}${p2.loser ? " is-loser" : ""}`;
 
-      const playerHtml = (p, cls) => `
+      const playerHtml = (p, cls) => {
+        const circles = (String(p.form || "").match(/[⚪🟢🔴⚫✅❌]/gu) || []).map(symbol => {
+          const result = /[🟢✅]/u.test(symbol) ? "win" : /[🔴❌]/u.test(symbol) ? "lose" : symbol === "⚫" ? "cancelled" : "pending";
+          const label = {win: "Угадан", lose: "Не угадан", cancelled: "Отмена / возврат", pending: "Не сыгран"}[result];
+          return `<i data-result="${result}" role="img" aria-label="${label}" title="${label}"></i>`;
+        }).join("");
+        return `
         <div class="playoff-player${cls}">
           <div class="playoff-player-name ${p.source ? "playoff-source" : ""}">${p.profileName
             ? `<button type="button" class="table-player-link" data-table-player="${escapeHtml(p.profileName)}">${escapeHtml(p.name)}${playerAwardHtml(p.profileName)}</button>`
-            : escapeHtml(p.name || "—")}${p.form ? `<span class="playoff-player-form">${escapeHtml(p.form)}</span>` : ""}</div>
-          <div class="playoff-player-score">${p.score ? escapeHtml(p.score) : ""}</div>
+            : escapeHtml(p.name || "—")}${circles ? `<span class="playoff-player-form">${circles}</span>` : ""}</div>
+          <div class="playoff-player-score${p.score === "" || p.score == null ? " is-pending" : ""}">${escapeHtml(p.score === "" || p.score == null ? "0" : p.score)}</div>
         </div>`;
+      };
 
       return `
         <div class="playoff-match" data-playoff-slot="${escapeHtml(slot)}">
