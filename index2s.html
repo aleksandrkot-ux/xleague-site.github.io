@@ -13011,7 +13011,9 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
           : now.getTime() < firstRoundStart ? "entry" : "tour";
         return {
           phase, p, tour: PLAYOFF_TOUR_START,
-          caption: "ПЛЕЙ-ОФФ · ВЕРХНЯЯ СЕТКА · 1/8 ФИНАЛА",
+          caption: now.getTime() >= moscowWallToUtcMs(2026, 12, 2)
+            ? "ПЛЕЙ-ОФФ · 1/8 ФИНАЛА · НИЖНЯЯ СЕТКА"
+            : "ПЛЕЙ-ОФФ · ВЕРХНЯЯ СЕТКА · 1/8 ФИНАЛА",
           targetMs: phase === "before" ? entryStart : phase === "entry" ? firstRoundStart : null
         };
       }
