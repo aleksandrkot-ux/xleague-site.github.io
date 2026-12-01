@@ -4571,6 +4571,10 @@ button.achievement-item {
   opacity: .7;
 }
 
+.playoff-round.is-next {
+  opacity: .8;
+}
+
 .playoff-round.is-current .playoff-round-title {
   color: var(--accent);
 }
@@ -12707,20 +12711,24 @@ function achievementDescription(row) {
         name && !/^(?:—|-|Player\d+(?:\s|$)|Победитель(?:\s|$)|Проигравший(?:\s|$))/iu.test(name));
       const completed = row => ready(row) && [row.player1, row.player2].includes(row.winner);
       const cards = [...el.querySelectorAll(".playoff-match")];
-      const currentStage = stages.findIndex(stage => cards.some(card => {
+      const lowerRoundStarted = Date.now() >= moscowWallToUtcMs(2026, 12, 2);
+      let currentStage = stages.findIndex((stage, index) => (!lowerRoundStarted || index >= 1) && cards.some(card => {
         const slot = card.dataset.playoffSlot;
         const row = rows.get(slot);
         return stage.includes(slot.split("-")[0]) && ready(row) && !completed(row);
       }));
+      if (lowerRoundStarted && cards.some(card => card.dataset.playoffSlot.startsWith("L1-") && !completed(rows.get(card.dataset.playoffSlot)))) currentStage = 1;
       el.querySelectorAll(".playoff-round").forEach(round => {
         const roundCards = [...round.querySelectorAll(".playoff-match")];
+        const stageIndex = stages.findIndex(stage => roundCards.some(card => stage.includes(card.dataset.playoffSlot.split("-")[0])));
         const allComplete = roundCards.length && roundCards.every(card => completed(rows.get(card.dataset.playoffSlot)));
-        const isCurrent = currentStage >= 0 && roundCards.some(card =>
-          stages[currentStage].includes(card.dataset.playoffSlot.split("-")[0]) && ready(rows.get(card.dataset.playoffSlot)) && !completed(rows.get(card.dataset.playoffSlot)));
-        round.classList.add(allComplete ? "is-complete" : isCurrent ? "is-current" : "is-future");
+        const isCurrent = currentStage >= 0 && stageIndex === currentStage;
+        const isPast = currentStage >= 0 && stageIndex < currentStage;
+        const isNext = currentStage >= 0 && stageIndex === currentStage + 1;
+        round.classList.add(allComplete || isPast ? "is-complete" : isCurrent ? "is-current" : isNext ? "is-next" : "is-future");
         roundCards.forEach(card => {
           const row = rows.get(card.dataset.playoffSlot);
-          card.classList.add(completed(row) ? "is-complete" : ready(row) ? "is-current" : "is-future");
+          card.classList.add(completed(row) ? "is-complete" : isCurrent || ready(row) ? "is-current" : "is-future");
         });
       });
       bindTablePlayerLinks();
