@@ -8400,6 +8400,8 @@ button.achievement-item {
     let goalSoundMode = localStorage.getItem(GOAL_SOUND_MODE_KEY) || (localStorage.getItem(GOAL_SOUND_STORAGE_KEY) === "1" ? "all" : "off");
     let goalSoundEnabled = goalSoundMode !== "off";
     let goalSoundUnlocked = false;
+    let goalSoundUnlockPromise = null;
+    let goalSoundPreviewRequested = false;
     let goalSoundUnlockBound = false;
 
     // Desktop goal popups: enabled by default, remembered on this device.
@@ -8576,13 +8578,18 @@ button.achievement-item {
 
     async function unlockGoalSound(playPreview = false) {
       if (goalSoundUnlocked && !playPreview) return true;
-
-      try {
+      if (playPreview) goalSoundPreviewRequested = true;
+      if (goalSoundUnlockPromise) {
+        if (playPreview) goalSoundWarmup.volume = 0.72;
+        return goalSoundUnlockPromise;
+      }
+      goalSoundUnlockPromise = (async () => {
+        try {
         goalSoundWarmup.currentTime = 0;
-        goalSoundWarmup.volume = playPreview ? 0.48 : 0.001;
+        goalSoundWarmup.volume = goalSoundPreviewRequested ? 0.72 : 0.001;
         await goalSoundWarmup.play();
 
-        if (!playPreview) {
+        if (!goalSoundPreviewRequested) {
           goalSoundWarmup.pause();
           goalSoundWarmup.currentTime = 0;
         }
@@ -8593,7 +8600,12 @@ button.achievement-item {
       } catch (err) {
         console.warn("Goal sound unlock failed", err);
         return false;
-      }
+        } finally {
+          goalSoundUnlockPromise = null;
+          goalSoundPreviewRequested = false;
+        }
+      })();
+      return goalSoundUnlockPromise;
     }
 
     function bindDeferredGoalSoundUnlock() {
@@ -8604,7 +8616,7 @@ button.achievement-item {
         if (goalSoundEnabled && !goalSoundUnlocked) {
           await unlockGoalSound(false);
         }
-
+        if (!goalSoundUnlocked) return;
         window.removeEventListener("pointerdown", unlockOnce, true);
         window.removeEventListener("touchstart", unlockOnce, true);
         window.removeEventListener("keydown", unlockOnce, true);
