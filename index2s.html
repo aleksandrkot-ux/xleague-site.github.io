@@ -13022,6 +13022,19 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
 
     function tourStageState(now = new Date()) {
       const p = moscowParts(now);
+      const grandFinalEntries = moscowWallToUtcMs(2026, 12, 19);
+      if (now.getTime() >= moscowWallToUtcMs(2026, 12, 16) && now.getTime() < moscowWallToUtcMs(2026, 12, 21)) {
+        const counts = stageMatchCounts(PLAYOFF_TOUR_START, "2026-12-16", "2026-12-19");
+        const lowerFinalComplete = counts.total > 0 && counts.done === counts.total;
+        if (now.getTime() < grandFinalEntries && !lowerFinalComplete) {
+          return { phase: "tour", p, tour: PLAYOFF_TOUR_START,
+            caption: "ФИНАЛ НИЖНЕЙ СЕТКИ", targetMs: null, counts };
+        }
+        return { phase: now.getTime() < grandFinalEntries ? "before" : "tour", p,
+          tour: PLAYOFF_TOUR_START, caption: "ГРАНДФИНАЛ",
+          targetMs: now.getTime() < grandFinalEntries ? grandFinalEntries : null,
+          counts: stageMatchCounts(PLAYOFF_TOUR_START, "2026-12-19", "2026-12-21") };
+      }
       const semifinalEntries = moscowWallToUtcMs(2026, 12, 7, 14);
       const semifinalStart = moscowWallToUtcMs(2026, 12, 8);
       if (now.getTime() >= moscowWallToUtcMs(2026, 12, 6) && now.getTime() < moscowWallToUtcMs(2026, 12, 10)) {
@@ -13074,8 +13087,10 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
       return phase === "entry" ? active + 1 : active;
     }
 
-    function stageMatchCounts(tour) {
-      const scoped = matches.filter(m => Number(m.tour) === Number(tour));
+    function stageMatchCounts(tour, fromDate = "", untilDate = "") {
+      const scoped = matches.filter(m => Number(m.tour) === Number(tour)
+        && (!fromDate || normalizeDate(m.sortDate || m.date) >= fromDate)
+        && (!untilDate || normalizeDate(m.sortDate || m.date) < untilDate));
       let done = 0, live = 0;
       scoped.forEach(m => {
         const liveRow = rawLiveDataForMatch(m);
@@ -13125,7 +13140,7 @@ document.getElementById("tableMoveHead").style.display = isOverall ? "" : "none"
 
       let mobileValue = "";
       if (st.phase === "tour") {
-        const c = stageMatchCounts(tour);
+        const c = st.counts || stageMatchCounts(tour);
         main.innerHTML = `<div class="tour-stage-counts">
           <span class="tour-stage-count" title="Сыгранные матчи"><span class="tour-stage-count-icon" aria-hidden="true">🏁</span><span>${c.done}</span></span>
           <span class="tour-stage-count" title="Матчи LIVE"><span class="tour-stage-count-icon live-dot" aria-hidden="true"></span><span>${c.live}</span></span>
